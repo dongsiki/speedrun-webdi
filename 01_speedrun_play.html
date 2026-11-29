@@ -686,6 +686,17 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
   //  phase2-last = 2페이즈에서 여섯 곳을 깬 상태(남은 한 곳: 빈건물 CCTV)
   //  scare    = AI 스위치를 끄면 바로 경고 → 점프스케어
   //  reset    = 1페이즈로 초기화
+  // 11/29 사용자 「1페 2페 3페 따로따로 층을 쌓고, 1층 끝나면 2층, 끝나면 3층순으로 가게 해」(Claude Code):
+  // 페이즈는 층 하나(state.phase)로만 정한다. 2층(2페)에 들어가면 그 순간부터 2페 게임 전부가 2페판이다
+  // (전에는 깰 때마다 한 게임씩 2페판으로 바뀌었다. 그 장치는 phase.js에 남아 있지만 이제 타지 않는다).
+  // 1.5페는 1층의 끝부분(맵은 1페판, 화면 글리치만). 3층(3페)은 3페 땅파기가 따로 3페판을 연다.
+  const layer = st => (st && st.phase === 2 ? { ...st, corrupted: [...games2] } : st);
+  // 11/29 사용자 「치트모드에 위쪽에 있는 버튼 누르면 거의 뭐 엘베수준으로 2페 3페 나오게」:
+  // 1페·2페·3페 버튼(phase-buttons.js)이 남긴 표시가 있으면 인트로·스타트 화면·첫 플레이 연출·AI 버튼 화면 없이
+  // 바로 그 층 땅파기로 간다(3페는 쫓아내기·대사 없이 3페 땅파기로).
+  let elevator = false;
+  try { elevator = sessionStorage.getItem('speedrun-elevator') === '1'; sessionStorage.removeItem('speedrun-elevator'); } catch (_) {}
+  if (elevator) { try { sessionStorage.setItem('speedrun-intro-seen', '1'); sessionStorage.setItem('speedrun-first-run-seen', '1'); } catch (_) {} window.SpeedrunIntroOnce = true; }
   const demo = demoHash;
   if (demo === 'reset' || demo === 'finale1') state = blank();
   if (demo === 'phase2') state = { ...blank(), phase: 2 };
@@ -693,6 +704,7 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
     const done = games2.filter(g => g !== 'switches');
     state = { ...blank(), phase: 2, run2: done, corrupted: ['maze', 'routine', 'limb', 'mri'], swapUsed: true };
   }
+  state = layer(state);
   if (demo) { save(); history.replaceState(null, '', location.pathname + location.search); }
   // 02의 바로가기로 들어오면 이미 본 인트로는 건너뛴다. 단 '2페이즈 처음부터'는 글리치 인트로가 볼거리라 그대로 둔다.
   if (demo && demo !== 'phase2') window.SpeedrunIntroOnce = true;
@@ -702,7 +714,8 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
   // T7 음성 내레이션은 AI 스위치 화면의 놀리는 음성이 볼거리라 인트로만 건너뛴다.
   const pagePath = decodeURIComponent(location.pathname);
   const autoTarget = { finale1: 'finale', 'phase2-last': 'last', scare: 'scare' }[demo]
-    || (devPage && /achievement-dock/.test(pagePath) ? 'lobby' : null);
+    || (devPage && /achievement-dock/.test(pagePath) ? 'lobby' : null)
+    || (elevator && state.phase < 3 ? 'lobby' : null);
   const skipIntro = !!autoTarget || (devPage && /voice-narration/.test(pagePath));
   if (skipIntro) { try { sessionStorage.setItem('speedrun-intro-seen', '1'); } catch (_) {} window.SpeedrunIntroOnce = true; }
   const autoStart = !!autoTarget;
@@ -728,9 +741,9 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
   for (const name of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(name, () => audio(), { capture: true, passive: true });
 
   window.SpeedrunPhase = {
-    KEY, games, games2, demo, autoTarget,
+    KEY, games, games2, demo, autoTarget, elevator,
     get state() { return state; },
-    set(patch) { state = { ...state, ...patch }; save(); document.body.dataset.phase = String(state.phase); },
+    set(patch) { state = layer({ ...state, ...patch }); save(); document.body.dataset.phase = String(state.phase); },
     audio, get master() { audio(); return master; }
   };
 })();
@@ -810,6 +823,7 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
       P.set({ phase: 3, run2: [...(P.games2 || [])], corrupted: ['maze', 'routine', 'limb', 'mri'], swapUsed: true });
     } else if (p === 1 || p === 2) P.set({ phase: p, corrupted: [], run2: [], swapUsed: false });
     else return;
+    try { sessionStorage.setItem('speedrun-elevator', '1'); } catch (_) {} // 11/29 엘리베이터: 다시 열 때 그 층 땅파기로 바로
     location.reload();
   });
 })();
@@ -1642,7 +1656,8 @@ body[data-game-start] #ai-hand{visibility:hidden!important}
   'use strict';
   const P = window.SpeedrunPhase, intro = window.TransformationIntro;
   if (!P || !intro || P.state.phase < 2 || !intro.active) return;
-  if (P.state.phase === 2 && P.state.run2.length >= (P.games2 || P.games).length - 1) return; // 점프스케어 직전 한 판은 조용히
+  // 11/29 층 나누기: 2페는 처음부터 끝까지 2페판이라 「점프스케어 직전 한 판은 조용히」는 이제 타지 않는다.
+  // 옛: if (P.state.phase === 2 && P.state.run2.length >= (P.games2 || P.games).length - 1) return;
   const dialog = document.querySelector('dialog.transformation-intro');
   const video = dialog && dialog.querySelector('video');
   if (!video) return;
@@ -3628,7 +3643,9 @@ window.MazeMemoryArt = ["data:image/webp;base64,UklGRrQrAABXRUJQVlA4TKcrAAAvp0UP
   // --- 맵 바꾸기: 미로는 원래 지나던 통로(11,10)를 벽으로 막고 (10,11)을 연다 → 시작 쪽으로 크게 돌아가야 한다 ---
   // 10/26 사용자: 점프스케어가 나오는 클리어 한 게임 전부터는 글리치 없이.
   // 「'아 정상화'됐나보다 생각하게 될 때즘에 빡 조지는 거지」 → 마지막 한 판은 맵·소리·화면 모두 1페이즈처럼 정상.
-  const calm = () => P.state.phase === 2 && P.state.run2.length >= games2.length - 1;
+  // 11/29 층 나누기(사용자 「1층 끝나면 2층, 끝나면 3층」): 2페는 마지막 한 판까지 2페판. 옛 조건은 남겨 두고 타지 않게 한다.
+  // 옛: const calm = () => P.state.phase === 2 && P.state.run2.length >= games2.length - 1;
+  const calm = () => false;
   const has = typeof DemoDocuments !== 'undefined';
   const originals = {}; if (has) for (const g of games) originals[g] = DemoDocuments[g];
   // 2페이즈 땅파기: 가방(짐 싸기)을 묻지 않는다. 11/09 사용자: 실타래(실 꿰기)도 묻지 않는다.
@@ -4996,7 +5013,8 @@ window.Phase3Assets = {
   // 10/29 합치기: 인트로 → 게임 스타트 화면이 끝난 뒤에 시작(스타트 화면 스레드 안내)
   const ready = (window.TransformationIntro?.finished || Promise.resolve()).then(() => window.GameStartScreen?.finished);
   ready.then(() => {
-    if (P.state.phase >= 3 && body.dataset.stage === 'intro') { window.Phase3ExpelNow = true; go('expel'); }
+    // 11/29 엘리베이터(치트 3페 버튼): 쫓아내기·대사 없이 바로 3페 땅파기로(「도와주세요」 다음 장면).
+    if (P.state.phase >= 3 && body.dataset.stage === 'intro') { window.Phase3ExpelNow = true; go(P.elevator && window.Phase3Dig ? 'help' : 'expel'); }
   });
 })();
 </script>
