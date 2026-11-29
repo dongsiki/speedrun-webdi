@@ -640,7 +640,7 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
 (() => {
   'use strict';
   const KEY = 'speedrun-phase-v2'; // 10/27: v1에는 바로가기로 덮어쓴 2·3페이즈 기록이 섞여 있어 새 이름으로 시작(본편은 1페이즈부터)
-  const games = ['switches', 'maze', 'routine', 'limb', 'needle', 'suitcase', 'mri'];
+  const games = ['switches', 'maze', 'routine', 'limb', 'suitcase', 'mri']; // 11/29 사용자 「실꿰기 빼 깃허브 거」(Claude Code): 실 꿰기를 1페에서도 뺀다(물건 목록·진행 순서에서만 뺌, 게임 문서는 남김). 되돌리려면 'needle'을 다시 넣는다.
   // 11/07 사용자: 「2페에는 걍 겜을 제외시키자. 오브제도 제외해서」 「걍 둘 다 빼 2페에서」 「2페에는 그게 빼져도 다른 게임 다 클리어하면 클리어하는 형식으로」
   // → 2페이즈에서는 짐 싸기가 없다(땅에 가방을 안 묻고, 나머지 여섯 곳을 깨면 2페이즈 클리어).
   // 11/09 사용자: 「1페에만 나오게 하고, 2,3페에는 나오게 하지 말자」 → 실 꿰기도 2페이즈에서 뺀다(짐 싸기와 같은 방식, 나머지 다섯 곳을 깨면 2페이즈 클리어).
@@ -2226,9 +2226,9 @@ body[data-game-start] #ai-hand{visibility:hidden!important}
   const KEY = 'speedrun-rebellion-v1', channel = 'speedrun-midterm-v1';
   const $ = id => document.getElementById(id), body = document.body;
   // 2026-10-19: 실 꿰기(needle, Claude Code)·짐 싸기(suitcase, Codex) 추가. 클리어는 여기 있는 여섯 곳 전부(사용자 확정).
-  const games = ['switches', 'maze', 'routine', 'limb', 'needle', 'suitcase', 'mri'];
+  const games = ['switches', 'maze', 'routine', 'limb', 'suitcase', 'mri']; // 11/29 사용자 「실꿰기 빼 깃허브 거」(Claude Code): 실 꿰기를 1페에서도 뺀다(물건 목록·진행 순서에서만 뺌, 게임 문서는 남김). 되돌리려면 'needle'을 다시 넣는다.
   const place = { switches: '빈건물 CCTV', maze: '미로', routine: '기억 속 하루', limb: '마지막 걸음', needle: '실 꿰기', suitcase: '짐 싸기', mri: 'MRI 검사' };
-  const thing = { bulb: ['전구', '전구를', '전구는'], key: ['열쇠', '열쇠를', '열쇠는'], toothbrush: ['칫솔', '칫솔을', '칫솔은'], cane: ['지팡이', '지팡이를', '지팡이는'], spool: ['실과 바늘', '실과 바늘을', '실과 바늘은'], suitcase: ['여행가방', '여행가방을', '여행가방은'], chart: ['검사표', '검사표를', '검사표는'] };
+  const thing = { bulb: ['전구', '전구를', '전구는'], key: ['열쇠', '열쇠를', '열쇠는'], toothbrush: ['칫솔', '칫솔을', '칫솔은'], cane: ['지팡이', '지팡이를', '지팡이는'], suitcase: ['여행가방', '여행가방을', '여행가방은'], chart: ['검사표', '검사표를', '검사표는'] };
   const cleared = { switches: '그는 불을 직접 켰다.', maze: '그는 미로를 걸어서 빠져나왔다.', routine: '그는 그날 하루를 끝까지 기억했다.', limb: '그는 끝까지 걸었다. 숨은 기계가 이어 쉬었다.', needle: '그는 바늘에 실을 꿰었다.', suitcase: '그는 가져갈 것과 두고 갈 것을 골랐다.', mri: '그는 검사가 끝날 때까지 움직이지 않았다.' };
   const failed = { switches: '그는 불을 켜지 못했다.', maze: '그는 미로에서 쓰러졌다.', routine: '그는 그날 일을 놓쳤다.', limb: '그는 숨을 놓쳤다.', needle: '그는 실을 다 써 버렸다.', suitcase: '그는 짐을 싸지 못했다.', mri: '그는 검사를 끝까지 기다리지 못했다.' };
   // 곳·물건 수를 글로: 네 / 다섯 / 여섯.
@@ -2291,7 +2291,7 @@ body[data-game-start] #ai-hand{visibility:hidden!important}
     // 2026-11-24 반항하는 재미(사용자 「ㅇㅋ 이거 해」, 되묻기에 「ㅇㅇ」): AI가 「하지 마세요」라고 말린 행동을 하면 열린다.
     // 말리기·알아채기는 src/phase/defy.js. 기록 숫자는 store.defy[id].
     { id: 'defyDig', kind: 'rebel', title: '더 팠다', line: '그만 파라는 말을 듣고도 그는 더 팠다.', hint: '그만 파라는 말을 듣고도 판다.', test: s => (s.defy || {}).defyDig > 0,
-      story: ['일곱 개를 다 꺼냈는데도 손은 멈추지 않았다.', '더 묻힌 것이 있을 것 같았다.', '흙은 끝까지 아무것도 내주지 않았다.'] },
+      story: ['여섯 개를 다 꺼냈는데도 손은 멈추지 않았다.', '더 묻힌 것이 있을 것 같았다.', '흙은 끝까지 아무것도 내주지 않았다.'] },
     { id: 'defyCctv', kind: 'rebel', title: '기다리지 않았다', line: '기다리라는 말에도 그는 화면을 넘겼다.', hint: '기다리라는 말을 듣고도 화면을 넘긴다.', test: s => (s.defy || {}).defyCctv > 0,
       story: ['한 화면에 10초. 그렇게 정해져 있었다.', '그는 다음 방이 더 궁금했다.', '밤은 그가 넘긴 만큼 빨리 지나가지 않았다.'] },
     { id: 'defyMaze', kind: 'rebel', title: '뒤로 걸었다', line: '앞만 보라는 말에도 그는 뒤로 걸었다.', hint: '앞만 보라는 말을 듣고도 뒤로 걷는다.', test: s => (s.defy || {}).defyMaze > 0,
@@ -2305,6 +2305,8 @@ body[data-game-start] #ai-hand{visibility:hidden!important}
     { id: 'again', kind: 'rebel', title: 'RE?', line: '그는 다시 처음으로 돌아갔다. AI는 다시 켜져 있었다.', hint: '모두 끝낸 뒤 다시 시작한다.', test: s => s.again > 0,
       story: ['끝까지 갔는데, 처음이 다시 왔다.', '스위치는 다시 올라가 있었다. 초록 불이 켜져 있었다.', '그는 오늘이 며칠째인지 묻지 않았다. 숫자는 이미 화면에 적혀 있었다.'] }
   ];
+  // 11/29 실 꿰기를 빼서 실 꿰기에만 딸린 도전과제 둘(「실을 꿰었다」「숨을 참지 않았다」)은 목록에서 뺀다(저장 기록은 그대로).
+  for (const id of ['needle', 'bare']) { const at = achievements.findIndex(a => a.id === id); if (at >= 0) achievements.splice(at, 1); }
   const statNotes = {
     runs: ['스위치를 내림', '내린 횟수. 올린 횟수는 세지 않는다. 그건 그가 한 일이 아니므로.'],
     clears: ['직접 클리어', '제 손으로 끝낸 횟수. 느리고 서툴고, 전부 그의 것.'],
@@ -3633,6 +3635,8 @@ window.MazeMemoryArt = ["data:image/webp;base64,UklGRrQrAABXRUJQVlA4TKcrAAAvp0UP
   const digTypes = "const types=['bulb','key','toothbrush','cane','spool','suitcase','chart'];";
   const digging = has ? DemoDocuments.digging : '';
   const digging2 = digging && digging.replace(digTypes, () => "const types=['bulb','key','toothbrush','cane','chart'];");
+  // 11/29 사용자 「실꿰기 빼 깃허브 거」: 1페(1.5페 포함) 땅파기에도 실과 바늘을 묻지 않는다.
+  const digging1 = digging && digging.replace(digTypes, () => "const types=['bulb','key','toothbrush','cane','suitcase','chart'];");
   // 10/26 사용자 「그래」: 맵이 바뀐 게임은 그 게임 원래 소리도 깨진다(바뀐 게임이 늘수록 깨지는 소리도 늘어남).
   const soundGlitch = html => html.replace(/<head>/i, () => '<head><script>(' + phaseStageAudioGlitch.toString() + ')();<' + '/script>');
   function applyMaps() {
@@ -3641,7 +3645,7 @@ window.MazeMemoryArt = ["data:image/webp;base64,UklGRrQrAABXRUJQVlA4TKcrAAAvp0UP
     body.dataset.corrupt = s.phase >= 2 ? s.corrupted.join(' ') : '';
     body.dataset.corruptn = String(s.phase >= 2 ? s.corrupted.length : 0);
     if (!has) return;
-    if (digging) DemoDocuments.digging = s.phase === 2 ? digging2 : digging;
+    if (digging) DemoDocuments.digging = s.phase === 2 ? digging2 : s.phase < 2 ? digging1 : digging;
     for (const g of games) {
       let html = originals[g];
       if (on && s.corrupted.includes(g)) {
@@ -4156,9 +4160,7 @@ window.Phase3Story = {
     { img: 'img/maze.webp', game: '미로',
       lines: ['어느 날부터 매일 걷던 길이 매일 달라졌어요.', '병원 복도와 옛 동네가 한데 섞였어요. 그분 잘못이 아니에요.'],
       clue: '', voice: 'm2' },
-    { img: 'img/needle.webp', game: '실 꿰기',
-      lines: ['떨어진 단추를 달고 싶어 하셨어요. 바늘귀는 해마다 작아졌고요.', '지금 입은 옷에는 단추가 없어요.'],
-      clue: '', voice: 'm3' },
+    // 11/29 실 꿰기를 빼서 이야기 공개에서도 실 꿰기 장(m3)을 뺌.
     { img: 'img/suitcase.webp', game: '짐 싸기',
       lines: ['입원하던 날 그분이 직접 싼 가방이에요.', '가방은 처음부터 작았어요. 들어가지 못한 것들은 목록에 적히지 않았어요.'],
       clue: '', voice: 'm4' },
@@ -5647,7 +5649,7 @@ const EndingCredits=(()=>{
     if (!d || d.channel !== channel) return;
     if (d.type === 'found' && d.object && stageNow() === 'digging') {
       found.add(d.object);
-      if (found.size >= 7 && !done.has('dig') && !warned) warn('d-dig', () => { armed = true; count = 0; }, 3);
+      if (found.size >= 6 && (window.SpeedrunPhase?.state?.phase || 1) < 2 && !done.has('dig') && !warned) /* 11/29 실 꿰기 빼서 1페 물건 6개 */ warn('d-dig', () => { armed = true; count = 0; }, 3);
     }
     if (d.type === 'complete' && current === 'mri' && armed && holdAt) defied('mri');
   }
