@@ -1221,13 +1221,15 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
       if (loopSrc) { try { loopSrc.stop(); } catch (_) {} try { loopSrc.disconnect(); } catch (_) {} loopSrc = null; }
     }
     function playing() { return !video.paused && !video.ended && video.readyState > 2; }
+    let startRate = 1;
     function startAt(off) {
       if (dead || !clean || ctx.state !== 'running') return;
       stopSources();
       if (off >= LENGTH - 0.02) return;
       const t = ctx.currentTime + 0.005;
+      startRate = video.dataset.introPhase === '3' ? video.playbackRate : 1;
       for (const [buf, g] of [[clean, cleanG], [mosh, moshG]]) {
-        const s = ctx.createBufferSource(); s.buffer = buf; s.connect(g); s.start(t, Math.max(0, off)); sources.push(s);
+        const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = startRate; s.connect(g); s.start(t, Math.max(0, off)); sources.push(s);
       }
       startCtx = t; startOff = off;
     }
@@ -1249,7 +1251,7 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
       cleanG.gain.cancelScheduledValues(now); moshG.gain.cancelScheduledValues(now);
       cleanG.gain.setValueAtTime(Math.random() < 0.3 ? 0.15 : 0, now); moshG.gain.setValueAtTime(1, now);
       cleanG.gain.setValueAtTime(1, end); moshG.gain.setValueAtTime(0, end);
-      if (Math.random() < 0.25 + amount * 0.35) {
+      if (video.dataset.introPhase !== '3' && Math.random() < 0.25 + amount * 0.35) {
         const to = Math.random() < 0.7 ? 0.35 + Math.random() * 0.3 : 1.6;
         for (const s of sources) { s.playbackRate.setValueAtTime(1, now); s.playbackRate.linearRampToValueAtTime(to, end); }
       }
@@ -1268,7 +1270,7 @@ body[data-transformation="awaiting-gesture"] .transformation-intro video{cursor:
       ['pause', () => { if (!video.ended && !dead) stutter(); }],
       ['timeupdate', () => {
         if (!sources.length || !playing() || glitchTimer && moshG.gain.value > 0.5) return;
-        const expect = startOff + (ctx.currentTime - startCtx);
+        const expect = startOff + (ctx.currentTime - startCtx) * startRate;
         if (Math.abs(expect - video.currentTime) > 0.15) sync();
       }]
     ];
@@ -1658,6 +1660,24 @@ body[data-game-start] #ai-hand{visibility:hidden!important}
   const video = dialog && dialog.querySelector('video');
   if (!video) return;
   const strong = P.state.phase >= 3;
+  // 3페만 두 번 멈추고 되감는다. 효과에 걸리는 시간을 보정해 영상 원래 길이에 맞춘다.
+  const repeats = strong ? [
+    { progress: .28, hold: 280, back: .34 },
+    { progress: .64, hold: 320, back: .42 },
+  ] : [];
+  let repeatIndex = 0, rewind = 0;
+  if (strong) {
+    video.dataset.introPhase = '3';
+    const fitDuration = () => {
+      const holdSeconds = repeats.reduce((sum, effect) => sum + effect.hold / 1000, 0);
+      const rewindSeconds = repeats.reduce((sum, effect) => sum + effect.back, 0);
+      if (Number.isFinite(video.duration) && video.duration > holdSeconds) {
+        video.playbackRate = (video.duration + rewindSeconds) / (video.duration - holdSeconds);
+      }
+    };
+    if (video.readyState >= 1) fitDuration();
+    else video.addEventListener('loadedmetadata', fitDuration, { once: true });
+  }
   const canvas = document.createElement('canvas');
   canvas.className = 'phase-intro-glitch';
   canvas.setAttribute('aria-hidden', 'true');
@@ -1696,12 +1716,30 @@ body[data-game-start] #ai-hand{visibility:hidden!important}
       nextBurst = burstUntil + (strong ? 250 : 500) + Math.random() * (2600 * (1 - amount) + 300);
       if (window.PhaseFX) PhaseFX.crackle(.08 + Math.random() * .25, .12 + amount * .25);
       if (window.IntroMusic) IntroMusic.glitch(burstUntil - now, amount); // 10/26: 같은 순간 음악도 깨진다
-      if (Math.random() < .35 + amount * .3 && !video.paused) { // 렉 걸린 듯 멈칫
+      if (!strong && Math.random() < .35 + amount * .3 && !video.paused) { // 렉 걸린 듯 멈칫
         frozenUntil = now + 120 + Math.random() * 420; video.pause();
       }
-      if (Math.random() < .25 * amount && video.currentTime > .6) video.currentTime -= .25 + Math.random() * .4; // 한 박자 되감김
+      if (!strong && Math.random() < .25 * amount && video.currentTime > .6) video.currentTime -= .25 + Math.random() * .4; // 한 박자 되감김
     }
-    if (frozenUntil && now >= frozenUntil) { frozenUntil = 0; video.play().catch(() => {}); }
+    const effect = repeats[repeatIndex];
+    if (effect && !video.paused && !video.seeking && progress >= effect.progress) {
+      repeatIndex++;
+      rewind = effect.back;
+      frozenUntil = now + effect.hold;
+      burstUntil = Math.max(burstUntil, frozenUntil);
+      nextBurst = Math.max(nextBurst, burstUntil + 250);
+      window.PhaseFX?.crackle(.18, .12 + amount * .25);
+      window.IntroMusic?.glitch(effect.hold, amount);
+      video.pause();
+    }
+    if (frozenUntil && now >= frozenUntil) {
+      frozenUntil = 0;
+      if (rewind) {
+        video.currentTime = Math.max(0, video.currentTime - rewind);
+        rewind = 0;
+      }
+      video.play().catch(() => {});
+    }
     const r = rect();
     if (now < burstUntil) {
       tear(r, amount);
