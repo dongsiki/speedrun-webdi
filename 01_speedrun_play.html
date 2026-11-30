@@ -3040,6 +3040,200 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { MazePhas
     }
     return g;
   }
+function childhoodMemories({T, scene, E, player, materials, box, device, views}) {
+  const child = scene.getObjectByName('child');
+  const source = child.getObjectByName('child-body');
+  const model = MazeNPCMeshes.child, scale = child.scale.x;
+  const skins = source.material;
+  const peerBody = skins[0].clone();
+  peerBody.color.setHex(0x929292);
+  peerBody.onBeforeCompile = skins[0].onBeforeCompile;
+  const silhouettes = new Map();
+  const captions = [
+    [['좋아하는 아이가 생겼다고 하셨어요.', '제가 방법을 알려 드렸어요.'], ['그날 필통에 립스틱을 넣어 가셨어요.']],
+    [['저한테 다시 물으셨어요.', '저는 또 방법을 알려 드렸어요.'], ['이번에도 제 말대로 하셨어요.']],
+    [['그래도 저한테 물으셨어요.'], ['이제 저하고만 말씀하셨어요.']]
+  ];
+  const memories = views.map(v => ({
+    ...v, stage: v.pair, lines: captions[v.pair][v.type === 'alley' ? 0 : 1], existing:true
+  }));
+  function pose(name) {
+    const bones = model.bindPoses.map(() => new T.Matrix4());
+    const pivot = i => new T.Vector3().setFromMatrixPosition(new T.Matrix4().set(...model.bindPoses[i]).invert());
+    function turn(i, x, y, z) {
+      const p = pivot(i);
+      return new T.Matrix4().makeTranslation(p.x,p.y,p.z)
+        .multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(x,y,z)))
+        .multiply(new T.Matrix4().makeTranslation(-p.x,-p.y,-p.z));
+    }
+    function limb(start, hinge, end, a, b) {
+      const upper = turn(start,...a), lower = upper.clone().multiply(turn(hinge,...b));
+      bones[start] = upper;
+      for (let i=hinge; i<=end; i++) bones[i] = lower.clone();
+    }
+    const folded = ['hug','curl','sit'].includes(name);
+    for (const [shoulder, elbow, last, sign] of [[9,10,33,1],[38,39,62,-1]]) {
+      let a = [0,0,sign*1.38], b = [0,sign*.16,0];
+      if (folded) { a=[-.36,0,sign*1.39]; b=[0,sign*.9,sign*1.58]; }
+      if (shoulder === 38) {
+        if(name==='point'){ a=[-.26,-.40,-.50]; b=[0,-.12,0]; }
+        if(name==='laugh'){ a=[-.26,-.30,-1.30]; b=[0,-.20,-2.28]; }
+        if(name==='raise'){ a=[-.08,-.15,1.18]; b=[0,-.22,.48]; }
+      }
+      limb(shoulder,elbow,last,a,b);
+    }
+    if(name==='sit'||name==='curl') {
+      const curled=name==='curl';
+      for(const [h,k,e] of [[1,2,4],[63,64,66]]) limb(h,k,e,[curled?-1.94:-1.48,0,0],[curled?2.38:1.55,0,0]);
+    }
+    const bend = name==='curl' ? .60 : folded ? .23 : name==='watch' ? .13 : 0;
+    const torso=turn(5,bend,0,0), neck=turn(34,folded?.25:.08,0,0);
+    for(let i=5;i<=62;i++) bones[i].premultiply(torso);
+    for(let i=34;i<=36;i++) bones[i]=torso.clone().multiply(neck);
+    return {name,bones};
+  }
+  function prototype(name) {
+    if (silhouettes.has(name)) return silhouettes.get(name);
+    const npc = createNPC(T,model,skins[0].map,'child',skins[1].map,pose(name));
+    const geometry=npc.geometry;
+    // Static poses share their vertices and the original atlas. Sort the opaque faces once
+    // so each child costs two draw calls regardless of source triangle order.
+    const bins=[[],[]], idx=geometry.index.array;
+    for(const g of geometry.groups) for(let i=g.start;i<g.start+g.count;i++) bins[g.materialIndex].push(idx[i]);
+    geometry.clearGroups(); geometry.setIndex(bins[0].concat(bins[1]));
+    geometry.addGroup(0,bins[0].length,0);geometry.addGroup(bins[0].length,bins[1].length,1);
+    npc.mesh.material.forEach(m=>m.dispose());
+    npc.mesh.material=skins;
+    const result={mesh:npc.mesh, floor:npc.bounds.min.y};
+    if(name==='raise'){
+      const positions=geometry.attributes.position, hand=new T.Vector3(), v=new T.Vector3();let n=0;
+      for(let i=0;i<positions.count;i++){
+        if(!model.boneIndices[i].some((b,j)=>b>=40&&b<=62&&model.boneWeights[i][j]>.5))continue;
+        hand.add(v.fromBufferAttribute(positions,i)); n++;
+      }
+      result.hand=hand.divideScalar(n||1);
+    }
+    silhouettes.set(name,result);return result;
+  }
+  function actor(parent,name,x,z,yaw,peer=false,size=.85) {
+    const p=prototype(name), k=scale*size;
+    const mesh=p.mesh.clone();mesh.material=peer?[peerBody,skins[1]]:skins;
+    mesh.name=(peer?'peer-':'child-')+name;
+    mesh.scale.setScalar(k); mesh.position.set(x,.007-p.floor*k,z); mesh.rotation.y=yaw;
+    parent.add(mesh);return mesh;
+  }
+  const paper=materials.paper, shade=materials.shade, ink=materials.ink;
+  function prop(g,x,y,z,yaw=0) {
+    const p=new T.Group();p.position.set(x,y,z);p.rotation.y=yaw;g.add(p);return p;
+  }
+  function pencilCase(g,x,y,z,open=false) {
+    const p=prop(g,x,y,z,-.15);
+    box(p,0,.018,0,.15,.034,.063,shade);
+    if(open){box(p,0,.043,-.035,.145,.047,.009,paper);box(p,.01,.037,0,.10,.008,.013,ink);}
+    else box(p,0,.036,0,.14,.007,.053,paper);
+    return p;
+  }
+  function lipstick(g,x,y,z,fallen=false) {
+    const p=prop(g,x,y,z);if(fallen)p.rotation.z=1.36;
+    box(p,0,.029,0,.026,.058,.026,ink);box(p,0,.069,0,.021,.030,.021,shade);
+    box(p,0,.090,0,.017,.020,.017,paper);return p;
+  }
+  function bag(g,x,y,z) {
+    const p=prop(g,x,y,z);
+    box(p,0,.083,0,.158,.162,.076,shade);box(p,0,.075,.044,.120,.074,.018,paper);
+    for(const a of [-.032,.032])box(p,a,.173,0,.012,.032,.012,ink);
+    box(p,0,.188,0,.074,.012,.012,ink); return p;
+  }
+  function furniture(g,x,z,yaw,desk) {
+    const p=prop(g,x,0,z,yaw), top=desk?.272:.148,w=desk?.32:.149,d=desk?.205:.146;
+    box(p,0,top,0,w,.020,d,paper);
+    for(const a of [-1,1])for(const b of [-1,1])box(p,a*(w/2-.015),top/2,b*(d/2-.015),.016,top,.016,shade);
+    if(!desk)box(p,0,top+.064,-d/2,w,.11,.014,shade);
+  }
+  function tray(g,x,y,z) {
+    const p=prop(g,x,y,z,-.10);box(p,0,.010,0,.19,.016,.115,shade);
+    box(p,-.035,.024,.002,.077,.015,.071,paper);box(p,.046,.025,-.017,.045,.017,.034,paper);
+    box(p,.046,.024,.027,.045,.013,.033,paper);
+  }
+  pencilCase(views[1].group,.232,.005,.13);
+  const scenes=[
+    {id:'first-laughter',stage:1,cell:[7,5],direction:[-1,0],lines:['필통에서 립스틱이 떨어졌어요.','처음에는 다들 웃기만 했어요.'],
+      build(g,peers) {
+        actor(g,'hug',-.28,.02,.65);pencilCase(g,-.232,.278,.09);
+        actor(peers,'point',.015,-.11,-.62,true);actor(peers,'laugh',.29,-.08,-.6,true,.81);
+        lipstick(g,-.08,.014,.18,true);
+      }},
+    {id:'surrounded',stage:1,cell:[9,7],direction:[0,1],lines:['돌려 달라고 하셨어요.','아무도 돌려주지 않았어요.'],
+      build(g,peers) {
+        actor(g,'curl',.105,-.13,-.38);bag(g,.095,.014,-.02);pencilCase(g,-.15,.004,.12,true);
+        actor(peers,'watch',-.34,.035,2.01,true,.84);actor(peers,'watch',.34,.07,-2.08,true,.80);
+        const raised=actor(peers,'raise',-.145,.26,2.94,true,.91);
+        const hand=prototype('raise').hand.clone().multiplyScalar(raised.scale.x).applyQuaternion(raised.quaternion).add(raised.position);
+        lipstick(peers,hand.x,hand.y-.015,hand.z);
+      }},
+    {id:'lunch-alone',stage:2,cell:[11,7],direction:[0,-1],lines:['이날부터 혼자 드셨어요.','자리가 조금씩 멀어졌어요.'],
+      build(g,peers) {
+        furniture(g,-.59,-.02,.26,true); furniture(g,-.63,.144,2.97,false);
+        actor(g,'sit',-.63,.14,2.97,false,.79);tray(g,-.59,.285,-.02);
+        for(const x of [.19,.52])furniture(peers,x,-.14,0,true);
+        for(const [x,z,angle] of [[.12,.04,2.97],[.37,.05,3.14],[.60,.03,-2.95]]){
+          furniture(peers,x,z,angle,false);actor(peers,'sit',x,z,angle,true,.78);
+        }
+      }},
+    {id:'empty-desk',stage:2,cell:[5,11],direction:[-1,0],lines:['이 자리는 그 뒤로 비어 있었어요.','학교에는 안 가셨어요.'],
+      build(g) {
+        furniture(g,-.10,-.06,-.20,true);furniture(g,-.096,.060,2.96,false);
+        bag(g,-.05,.095,.145);pencilCase(g,-.11,.285,-.06);
+      }},
+    {id:'closed-room',stage:3,cell:[1,15],direction:[1,0],lines:['밥은 문 앞에 놓여 있었어요.','그 방에서 오래 지내셨어요.'],
+      build(g) {
+        box(g,0,.40,-.24,.85,.79,.022,paper);
+        for(const x of [-.399,.399])box(g,x,.393,.15,.040,.78,.072,shade);
+        box(g,0,.79,.15,.83,.035,.072,shade);
+        actor(g,'curl',-.115,-.11,-2.24);device(g,.18,.238,-.137,-.32);
+        bag(g,-.298,.003,-.14);tray(g,.085,.004,.25);
+      }}
+  ];
+  for (const s of scenes) {
+    const [dx,dz]=s.direction, g=new T.Group();g.name='childhood-'+s.id;
+    g.position.set(s.cell[0]+.5-dx*.20,0,s.cell[1]+.5-dz*.20);
+    g.rotation.y=Math.atan2(dx,dz);g.visible=false;scene.add(g);
+    memories.push({...s,group:g,existing:false});
+  }
+  const narration=document.getElementById('maze-narration');
+  const seen=new Set(), pending=[];let speaking=null, line=0, until=0;
+  function clearSight(g,d) {
+    const n=Math.ceil(d*8);
+    for(let i=1;i<n;i++)if(E.wall(Math.floor(player.x+(g.position.x-player.x)*i/n),Math.floor(player.z+(g.position.z-player.z)*i/n)))return false;
+    return true;
+  }
+  function update(stage) {
+    const now=performance.now();
+    for (const m of memories) {
+      const g=m.group,d=Math.hypot(player.x-g.position.x,player.z-g.position.z);
+      if (!m.existing) {
+        g.visible=stage===m.stage && d<6;
+        if(g.visible&&!m.peers){m.peers=new T.Group();g.add(m.peers);m.build(g,m.peers);}
+        if(!g.visible)continue;
+      }
+      if(stage!==m.stage || d>1.65 || !clearSight(g,d))continue;
+      if(m.peers&&d<1.2)m.peers.visible=false;
+      if(!seen.has(m)){seen.add(m);pending.push(m);}
+    }
+    if(speaking && now>=until) {
+      line++;
+      if(line>=speaking.lines.length){
+        if(narration.textContent===speaking.lines[line-1])narration.hidden=true;
+        speaking=null;
+      } else until=now+3200;
+    }
+    if(!speaking && pending.length){speaking=pending.shift();line=0;until=now+3200;}
+    if(speaking && (narration.hidden||narration.textContent!==speaking.lines[line])){
+      narration.textContent=speaking.lines[line];narration.hidden=false;
+    }
+  }
+  return {update,scenes:memories.map(m=>({id:m.id || (m.pair+'-'+m.type),cell:m.cell,direction:m.direction,stage:m.stage,lines:m.lines}))};
+}
   const views = [];
   for (let i = 0; i < PAIRS.length; i++) {
     const p = PAIRS[i], [x, z] = p.stop;
@@ -3059,6 +3253,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { MazePhas
     views.push({ pair: i, type: 'dead-end', cell: p.stop, direction: entry, group: after });
   }
 
+  const childhood = childhoodMemories({T,scene,E,player,materials,box,device,views});
   // Existing monochrome floor/wall arrows, now routing to three pairs then EXIT.
   const arrowCanvas = document.createElement('canvas'); arrowCanvas.width = 128; arrowCanvas.height = 96;
   const ink = arrowCanvas.getContext('2d'); ink.strokeStyle = '#000'; ink.lineCap = ink.lineJoin = 'round'; ink.lineWidth = 13;
@@ -3104,6 +3299,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { MazePhas
     for (const actor of figures) actor.update(seconds, reduced.matches);
     // Keep unseen memories out of the renderer, without changing their state.
     for (const g of groups) g.visible = Math.hypot(player.x - g.position.x, player.z - g.position.z) < 8;
+    childhood.update(stop);
     if (pendingRoute && elapsed >= pendingRoute.at) { arrows(pendingRoute.cells, pendingRoute.lie); pendingRoute = null; }
     if (stop >= PAIRS.length) return;
     const [x, z] = PAIRS[stop].stop;
@@ -3117,6 +3313,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { MazePhas
   window.MazeDevPhase3 = {
     get stop() { return stop; }, stops: PAIRS.map(p => p.stop), pairs: PAIRS,
     views: views.map(v => ({ pair: v.pair, type: v.type, cell: v.cell, direction: v.direction })),
+    childhood: childhood.scenes,
     art: 0, proposal: true, workplace: null, route,
     inspect() { return { stop, figures: figures.length, groups: groups.length, arrowCount: marks.length }; }
   };
