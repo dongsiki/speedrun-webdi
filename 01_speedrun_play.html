@@ -6734,7 +6734,7 @@ const EndingCredits=(()=>{
       canvas.width = LOW_W; canvas.height = lowH;
       const x = canvas.getContext('2d');
       x.imageSmoothingEnabled = true;
-      let raf = 0, finished = false;
+      let raf = 0, finished = false, guard;
       const finish = () => {
         if (finished) return; finished = true;
         cancelAnimationFrame(raf); clearTimeout(guard);
@@ -6743,7 +6743,7 @@ const EndingCredits=(()=>{
         for (const k of blockKinds) window.removeEventListener(k, block, { capture: true });
         resolve();
       };
-      const guard = setTimeout(finish, PLAY_SECONDS * 1000 + 900); // 영상이 멈춰도 연출은 넘어간다
+      guard = setTimeout(finish, 6500); // 첫 프레임을 기다리되 다운로드가 멈추면 연출을 넘긴다
       function frame() {
         if (finished) return;
         const w = LOW_W, h = lowH;
@@ -6775,7 +6775,12 @@ const EndingCredits=(()=>{
       try { video.currentTime = 0; } catch (_) {}
       video.playbackRate = RATE;
       const p = video.play();
-      if (p && p.then) p.then(() => { raf = requestAnimationFrame(frame); }, finish);
+      if (p && p.then) p.then(() => {
+        if (finished) return;
+        clearTimeout(guard);
+        guard = setTimeout(finish, PLAY_SECONDS * 1000 + 900); // 재생이 시작된 뒤의 멈춤만 검사한다
+        raf = requestAnimationFrame(frame);
+      }, finish);
       else raf = requestAnimationFrame(frame);
     });
   }
