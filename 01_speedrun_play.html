@@ -6423,12 +6423,12 @@ const EndingCredits=(()=>{
           const rt = Number(b.dataset.retakes) || 0;
           if (mriRetakes !== null && rt > mriRetakes && !cleared) {
             const held = mriLastScan;
-            if (held >= 60) say('close', { session, tries: 2, urgent: true });
-            else if (FLINCH.has(mriLure) && now - mriLureAt < 3500 && cool('mrj', 6000)) say('mrj', { session, tries: 2, urgent: true });
-            else if (rt >= 3) say('mrt', { session, tries: 2, urgent: true });
+            if (held >= 60) say('close', { session, tries: 5, urgent: true });
+            else if (FLINCH.has(mriLure) && now - mriLureAt < 3500 && cool('mrj', 6000)) say('mrj', { session, tries: 5, urgent: true });
+            else if (rt >= 3) say('mrt', { session, tries: 5, urgent: true });
             else {
               const s = Math.max(1, Math.floor(held));
-              say('release', { session, tries: 2, urgent: true, text: Math.random() < .35 ? () => `${s}초. 90초까지 ${90 - s}초 남았었어요.` : null });
+              say('release', { session, tries: 5, urgent: true, text: Math.random() < .35 ? () => `${s}초. 90초까지 ${90 - s}초 남았었어요.` : null });
             }
             mriLastScan = 0; mriLure = '';
           }
@@ -6525,7 +6525,11 @@ const EndingCredits=(()=>{
               const c = doc.querySelector('canvas#world');
               if (!c || c.dataset.phase !== 'elder') return;
               const txt = statusEl.textContent || '';
-              if (txt.includes('숨이 얕습니다') && cool('lwb', 10000)) say('lwb', { session, tries: 2 });
+              if (txt.includes('비틀거립니다')) {
+                lwStumbleAt = performance.now(); lwFrozenCount = 0;
+                lwStumbles = Math.max(lwStumbles || 0, (Number(c.dataset.stumbles) || 0) + 1);
+                if (cool('lws', 7000)) say('lws', { session, tries: 2 });
+              } else if (txt.includes('숨이 얕습니다') && cool('lwb', 10000)) say('lwb', { session, tries: 2 });
               else if (txt.includes('숨을 참고 있습니다') && cool('lwh', 10000)) say('lwh', { session, tries: 2 });
             } catch (_) {}
           });
@@ -6539,19 +6543,9 @@ const EndingCredits=(()=>{
             const now = performance.now();
             if (now - lwStumbleAt < 1100) {
               lwFrozenCount++;
-              if (lwFrozenCount >= 2 && cool('lwf', 10000)) { lwFrozenCount = 0; say('lwf', { session, tries: 4 }); }
+              if (lwFrozenCount >= 2 && cool('lwf', 10000)) { lwFrozenCount = 0; say('lwf', { session, tries: 3, urgent: true }); }
               return;
             }
-            const before = lwStumbles === null ? (Number(c.dataset.stumbles) || 0) : lwStumbles;
-            w.requestAnimationFrame(() => {
-              try {
-                const st = Number(c.dataset.stumbles) || 0;
-                if (st > before) {
-                  lwStumbles = st; lwStumbleAt = performance.now(); lwFrozenCount = 0;
-                  if (cool('lws', 7000)) say('lws', { session, tries: 2 });
-                }
-              } catch (_) {}
-            });
           } catch (_) {}
         }, true);
       }
@@ -6641,8 +6635,8 @@ const EndingCredits=(()=>{
     mzImpacts = null; mzMaxDist = 0; mzCaught = false;
     rtFlush = null; rtPump = null; rtMirror = ''; rtPropTotal = 0; rtFridgeOpen = false; rtRound = '';
     mriRetakes = null; mriLastScan = 0; mriLure = ''; mriLureAt = -1e9; mriShortCount = 0; mriScanDownAt = 0;
-    // 11/30 다시 켬: 게임을 열 때(2초 뒤) + 하는 도중(15~25초마다)
-    startTimer = setTimeout(() => { if (current === stage && !cleared) say('start', { session, tries: 2 }); }, 2000);
+    // 11/30 다시 켬: 게임을 열 때(2초 뒤, 인트로 무전·자막과 겹치면 끝날 때까지 최대 6회 대기) + 하는 도중(15~25초마다)
+    startTimer = setTimeout(() => { if (current === stage && !cleared) say('start', { session, tries: 6 }); }, 2000);
     schedulePlay();
   }
   setInterval(() => {
